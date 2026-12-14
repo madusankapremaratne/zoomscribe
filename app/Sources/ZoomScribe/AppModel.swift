@@ -15,6 +15,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var status = RecorderStatus()
     @Published private(set) var meetingInProgress = false
     @Published private(set) var recentSessions: [Session] = []
+    @Published private(set) var allSessions: [Session] = []
+    @Published var selectedSessionID: String?
+    /// Bumped when transcripts change on disk, so open transcript views reload.
+    @Published private(set) var transcriptsVersion = 0
+    private var searchCache: [String: String] = [:]
     @Published private(set) var currentSession: Session?
     @Published var message: String?
     @Published var showConsentPrompt = false
@@ -63,6 +68,7 @@ final class AppModel: ObservableObject {
         transcription.onFinished = { [weak self] sessionID in
             guard let self else { return }
             self.reloadSessions()
+            self.transcriptsVersion += 1
             if let session = self.store.all().first(where: { $0.id == sessionID }) {
                 if session.metadata.state == .transcribed {
                     self.notifier.post(title: "Transcript ready", body: session.metadata.title)
@@ -80,7 +86,17 @@ final class AppModel: ObservableObject {
     var isRecording: Bool { phase == .recording }
 
     func reloadSessions() {
-        recentSessions = Array(store.all().prefix(6))
+        allSessions = store.all()
+        recentSessions = Array(allSessions.prefix(6))
+        searchCache.removeAll()
+    }
+
+    /// Transcript text used by search in the main window (cached until the next reload).
+    func searchText(for session: Session) -> String {
+        if let cached = searchCache[session.id] { return cached }
+        let text = (try? String(contentsOf: session.transcriptText, encoding: .utf8)) ?? ""
+        searchCache[session.id] = text
+        return text
     }
 
     // MARK: - Recording

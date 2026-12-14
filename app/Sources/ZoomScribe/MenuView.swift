@@ -5,6 +5,13 @@ import ZoomScribeCore
 struct MenuView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var transcription: TranscriptionService
+    @Environment(\.openWindow) private var openWindow
+
+    private func openLibrary(select session: Session? = nil) {
+        if let session { model.selectedSessionID = session.id }
+        openWindow(id: "library")
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -169,7 +176,7 @@ struct MenuView: View {
             ForEach(model.recentSessions) { session in
                 HStack {
                     Button {
-                        model.hasTranscript(session) ? model.openTranscript(session) : model.reveal(session)
+                        openLibrary(select: session)
                     } label: {
                         HStack {
                             Image(systemName: model.hasTranscript(session) ? "doc.text" : "waveform")
@@ -194,7 +201,7 @@ struct MenuView: View {
             Button("Transcribe") { model.transcribe(session, model: .quick) }.disabled(busy)
             Button("Transcribe Carefully (large model)") { model.transcribe(session, model: .careful) }.disabled(busy)
             Divider()
-            Button("Open Transcript") { model.openTranscript(session) }.disabled(!model.hasTranscript(session))
+            Button("Open in ZoomScribe") { openLibrary(select: session) }
             Button("Copy Transcript") { model.copyTranscript(session) }.disabled(!model.hasTranscript(session))
             Button("Show in Finder") { model.reveal(session) }
         } label: {
@@ -223,7 +230,8 @@ struct MenuView: View {
 
     private var footer: some View {
         HStack {
-            Button("Open Recordings Folder") { model.openSessionsFolder() }
+            Button("Open ZoomScribe") { openLibrary() }
+            Button("Folder") { model.openSessionsFolder() }
             Spacer()
             Button("Quit") {
                 if model.isRecording { model.stop() }

@@ -59,6 +59,20 @@ app's signature. Sign with `SIGN_IDENTITY="Developer ID Application: ..."` to av
 
       swift run -c release zscli transcribe ~/ZoomScribe/sessions/<id> [--careful] [--topic "Weekly sync"]
 
+## Transcript viewer (M3)
+
+- **Open ZoomScribe** in the menu (or click a recording) opens the main window: every recording
+  on the left, searchable by title and transcript text, with a snippet of each match.
+- The transcript screen plays the call (both tracks mixed). Click a timestamp to play from there;
+  with **Follow** on, the line being spoken is selected as it plays.
+- Words the model was unsure of are highlighted. The review bar counts lines that need review;
+  **Previous / Next** (⌥⌘↑ / ⌥⌘↓) jump to each one and play it.
+- Double-click a line to edit it. Edits are saved in `transcript.json` and the .md/.srt/.txt files
+  are re-rendered; an edited line counts as reviewed. **Revert** restores the model's text.
+- **Add Correction…** on a line turns a fix into a `corrections.tsv` rule, applied to this and
+  every future transcript.
+- **Transcribe → Transcribe Carefully** re-runs a recording with the large model.
+
 ## Known issues
 
 - SwiftPM looks for dependency resource bundles next to the `.app` folder, not inside it.

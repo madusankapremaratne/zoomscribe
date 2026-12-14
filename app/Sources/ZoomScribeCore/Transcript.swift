@@ -167,3 +167,62 @@ public enum Corrections {
         return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 }
+
+// MARK: - Editing and search
+
+extension Transcript {
+    /// Sets or clears (nil, or same as the model's text) the user's edit of one segment.
+    public mutating func setEdit(_ text: String?, for segmentID: UUID, corrections: [Correction] = []) {
+        guard let index = segments.firstIndex(where: { $0.id == segmentID }) else { return }
+        var original = segments[index]
+        original.editedText = nil
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == nil || trimmed!.isEmpty || trimmed == Render.line(original, corrections: corrections).plain {
+            segments[index].editedText = nil
+        } else {
+            segments[index].editedText = trimmed
+        }
+    }
+
+    public func flaggedSegmentIDs(corrections: [Correction] = []) -> [UUID] {
+        segments.filter { Render.needsReview($0, corrections: corrections) }.map(\.id)
+    }
+
+    /// The segment playing at `time`, if any.
+    public func segment(at time: Double) -> TranscriptSegment? {
+        segments.last { $0.start <= time + 0.05 && time < max($0.end, $0.start + 0.5) }
+    }
+}
+
+extension Corrections {
+    /// Adds or replaces a rule in a corrections file, keeping its other lines and comments.
+    public static func add(_ correction: Correction, to url: URL) throws {
+        let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? defaultFile
+        var lines = existing.components(separatedBy: "\n")
+        if lines.last == "" { lines.removeLast() }
+        lines.removeAll { line in
+            parse(line).first.map { $0.wrong.caseInsensitiveCompare(correction.wrong) == .orderedSame } ?? false
+        }
+        lines.append("\(correction.wrong)\t\(correction.right)")
+        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
+public enum TranscriptSearch {
+    /// Case- and diacritic-insensitive match of every word of `query` in `text`.
+    public static func matches(_ query: String, in text: String) -> Bool {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return true }
+        return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// A short excerpt around the first match, for search results.
+    public static func snippet(_ query: String, in text: String, radius: Int = 40) -> String? {
+        guard let first = query.split(whereSeparator: \.isWhitespace).first,
+              let range = text.range(of: first, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
+        let start = text.index(range.lowerBound, offsetBy: -radius, limitedBy: text.startIndex) ?? text.startIndex
+        let end = text.index(range.upperBound, offsetBy: radius, limitedBy: text.endIndex) ?? text.endIndex
+        let body = text[start..<end].replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        return (start > text.startIndex ? "…" : "") + body + (end < text.endIndex ? "…" : "")
+    }
+}
