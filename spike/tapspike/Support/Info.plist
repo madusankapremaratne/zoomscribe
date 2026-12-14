@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>dev.zoomscribe.tapspike</string>
+    <key>CFBundleName</key>
+    <string>tapspike</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>ZoomScribe records the audio of your Zoom call so it can transcribe it on this Mac.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>ZoomScribe records your microphone so your side of the call is in the transcript.</string>
+</dict>
+</plist>

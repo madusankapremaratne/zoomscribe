@@ -12,7 +12,8 @@ brew install --cask blackhole-2ch
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
 python3 -m venv "$DIR/.venv"
-"$DIR/.venv/bin/pip" install --upgrade pip faster-whisper
+# av 19 dropped the metadata_errors argument that faster-whisper 1.2.1 passes
+"$DIR/.venv/bin/pip" install --upgrade pip faster-whisper "av<19"
 
 mkdir -p "${ZOOMSCRIBE_HOME:-$HOME/ZoomScribe}"
 
