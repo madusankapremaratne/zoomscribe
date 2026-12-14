@@ -42,12 +42,18 @@ final class TapSession {
         case .processes(let ids):
             description = CATapDescription(stereoMixdownOfProcesses: ids)
         case .bundleIDs(let ids):
+            // bundleIDs / processRestoreEnabled exist only in the macOS 26 SDK (Swift 6.2+).
+            #if compiler(>=6.2)
             guard #available(macOS 26.0, *) else {
                 throw CoreAudioError(call: "bundle-ID taps need macOS 26", status: -1)
             }
             description = CATapDescription(stereoMixdownOfProcesses: [])
             description.bundleIDs = ids
             description.isProcessRestoreEnabled = true
+            #else
+            _ = ids
+            throw CoreAudioError(call: "bundle-ID taps need the macOS 26 SDK", status: -1)
+            #endif
         }
         description.name = "ZoomScribe"
         description.isPrivate = true

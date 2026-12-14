@@ -233,6 +233,9 @@ struct MenuView: View {
             Button("Open ZoomScribe") { openLibrary() }
             SettingsLink { Text("Settings…") }
                 .simultaneousGesture(TapGesture().onEnded { NSApp.activate(ignoringOtherApps: true) })
+            if model.updater.isConfigured {
+                Button("Updates") { model.updater.checkForUpdates() }
+            }
             Spacer()
             Button("Quit") {
                 if model.isRecording { model.stop() }

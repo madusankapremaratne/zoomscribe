@@ -11,6 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", .upToNextMinor(from: "0.18.0")),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.6.0")),
     ],
     targets: [
         // Pure logic: sessions, file formats, transcript rendering. No audio, no UI.
@@ -22,7 +23,13 @@ let package = Package(
             "ZoomScribeCore", .product(name: "WhisperKit", package: "WhisperKit"),
         ]),
         // SwiftUI menu bar app. Bundle it with scripts/build-app.sh.
-        .executableTarget(name: "ZoomScribe", dependencies: ["ZoomScribeCore", "AudioCapture", "Transcription"]),
+        .executableTarget(
+            name: "ZoomScribe",
+            dependencies: ["ZoomScribeCore", "AudioCapture", "Transcription",
+                           .product(name: "Sparkle", package: "Sparkle")],
+            // Sparkle.framework is embedded in ZoomScribe.app/Contents/Frameworks by build-app.sh.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+        ),
         // Command-line transcription using the same code as the app.
         .executableTarget(name: "zscli", dependencies: ["ZoomScribeCore", "Transcription"]),
         .testTarget(name: "ZoomScribeCoreTests", dependencies: ["ZoomScribeCore"]),

@@ -35,6 +35,7 @@ final class AppModel: ObservableObject {
 
     let store: SessionStore
     let transcription: TranscriptionService
+    let updater = Updater()
     private var recorder: CallRecorder?
     private let detector = MeetingDetector()
     private let notifier = Notifier()

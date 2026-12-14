@@ -88,11 +88,21 @@ app's signature. Sign with `SIGN_IDENTITY="Developer ID Application: ..."` to av
     model, since the quick one is English-only), usual topic, download or delete models.
   - Vocabulary and Corrections: table editors for `vocabulary.txt` and `corrections.tsv`.
 
+## Packaging and release (M5)
+
+- `scripts/build-app.sh` embeds and signs Sparkle, adds the app icon (`scripts/make-icon.swift`
+  draws it), and takes `VERSION`, `BUILD`, `SIGN_IDENTITY`, `SPARKLE_FEED_URL`, `SPARKLE_PUBLIC_KEY`.
+- `scripts/release.sh` builds with a Developer ID, notarizes and staples the app, and produces a
+  signed, notarized `build/ZoomScribe-<version>.dmg`. One-time setup and steps: [RELEASING.md](RELEASING.md).
+- In-app updates (Sparkle) appear only in builds that have a feed URL and public key.
+- CI (`.github/workflows/ci.yml`) runs the Python CLI tests, the Swift tests, and an ad hoc app build.
+
 ## Known issues
 
 - SwiftPM looks for dependency resource bundles next to the `.app` folder, not inside it.
   swift-transformers only reads its bundle as a fallback when a tokenizer has no config; Whisper
-  tokenizers have one, so it is not hit, but packaging (M5) should guard against it.
+  tokenizers have one, so it is not hit. See RELEASING.md.
+- No notarized build has been made yet: that needs a Developer ID certificate.
 
 ## Layout
 
@@ -103,3 +113,5 @@ app's signature. Sign with `SIGN_IDENTITY="Developer ID Application: ..."` to av
     Sources/zscli            command-line transcription
     Support/                 Info.plist and entitlements for the app bundle
     scripts/build-app.sh     assembles and signs build/ZoomScribe.app
+    scripts/release.sh       Developer ID signing, notarization, DMG
+    scripts/make-icon.swift  draws Support/AppIcon.icns

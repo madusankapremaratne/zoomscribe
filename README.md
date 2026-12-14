@@ -2,6 +2,14 @@
 
 Records the audio of a Zoom call on your Mac and transcribes it locally with Whisper. Nothing leaves your machine.
 
+There are two ways to use it:
+
+- **The Mac app** in [`app/`](app/README.md): a menu bar app that records Zoom directly (no BlackHole,
+  no audio setup), records your microphone too, transcribes on-device with WhisperKit, and has a
+  transcript viewer for playback, search and corrections. Build with `app/scripts/build-app.sh`.
+- **The command-line tool** below (`zoomscribe.py`), which uses BlackHole and faster-whisper.
+  Both use the same `~/ZoomScribe/sessions/` folders, so either can transcribe the other's recordings.
+
 ## 1. Install (once)
 
     ./setup.sh
