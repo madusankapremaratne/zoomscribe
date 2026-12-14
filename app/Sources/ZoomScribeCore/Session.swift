@@ -17,6 +17,17 @@ public struct ZoomScribePaths: Sendable {
     public var sessions: URL { home.appendingPathComponent("sessions", isDirectory: true) }
     public var vocabulary: URL { home.appendingPathComponent("vocabulary.txt") }
     public var corrections: URL { home.appendingPathComponent("corrections.tsv") }
+
+    /// Creates the folder and starter vocabulary/corrections files if they do not exist.
+    public func ensureDefaultFiles() {
+        try? FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: vocabulary.path) {
+            try? Vocabulary.defaultFile.write(to: vocabulary, atomically: true, encoding: .utf8)
+        }
+        if !FileManager.default.fileExists(atPath: corrections.path) {
+            try? Corrections.defaultFile.write(to: corrections, atomically: true, encoding: .utf8)
+        }
+    }
 }
 
 /// One audio track of a session. `folder` is relative to the session folder;

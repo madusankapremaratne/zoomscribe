@@ -116,3 +116,26 @@ public enum WavFile {
         return d
     }
 }
+
+extension WavFile {
+    /// Largest absolute sample of a 16-bit PCM WAV, 0...1. Used to skip segments that are
+    /// pure padding: Whisper tends to invent text ("Thank you.") for silence.
+    public static func peak(of url: URL) throws -> Double {
+        let info = try info(at: url)
+        guard info.bitsPerSample == 16 else { return 1 }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(info.dataOffset))
+        var remaining = min(info.dataSizeInHeader, info.dataSizeOnDisk)
+        var peak: Int32 = 0
+        while remaining > 0, let chunk = try handle.read(upToCount: min(remaining, 1 << 20)), !chunk.isEmpty {
+            chunk.withUnsafeBytes { raw in
+                for sample in raw.bindMemory(to: Int16.self) {
+                    peak = max(peak, abs(Int32(Int16(littleEndian: sample))))
+                }
+            }
+            remaining -= chunk.count
+        }
+        return Double(peak) / 32768
+    }
+}

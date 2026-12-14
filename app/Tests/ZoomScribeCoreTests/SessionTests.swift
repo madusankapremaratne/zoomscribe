@@ -102,3 +102,15 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(session.metadata.durationSeconds, 1.0, accuracy: 0.001)
     }
 }
+
+final class WavPeakTests: XCTestCase {
+    func testPeak() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var samples = [Int16](repeating: 0, count: 1600)
+        samples[800] = -16384
+        let data = samples.withUnsafeBytes { Data($0) }
+        try (WavFile.header(sampleRate: 16_000, channels: 1, bitsPerSample: 16, dataSize: data.count) + data).write(to: url)
+        XCTAssertEqual(try WavFile.peak(of: url), 0.5, accuracy: 0.0001)
+    }
+}
