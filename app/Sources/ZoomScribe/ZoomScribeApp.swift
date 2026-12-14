@@ -1,0 +1,17 @@
+import SwiftUI
+
+@main
+struct ZoomScribeApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuView()
+                .environmentObject(model)
+        } label: {
+            Image(systemName: model.isRecording ? "record.circle.fill" : "waveform")
+                .symbolRenderingMode(model.isRecording ? .multicolor : .monochrome)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
