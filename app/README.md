@@ -40,10 +40,37 @@ app's signature. Sign with `SIGN_IDENTITY="Developer ID Application: ..."` to av
 - After a crash or force quit, the next launch repairs the WAV headers of the unfinished session
   and marks it `interrupted`.
 
+## Transcription (M2)
+
+- When a recording stops, it is transcribed on this Mac with WhisperKit (Core ML). Each track is
+  transcribed separately and merged into one timeline labelled **Me** and **Others**. "Me" lines
+  that repeat what "Others" said at the same moment (speaker echo picked up by the microphone)
+  are dropped. Silent segments are skipped, so Whisper does not invent text for silence.
+- Models download on first use into `~/Library/Application Support/ZoomScribe/Models`:
+  **Quick** (small.en, about 500 MB, the default) and **Careful** (large-v3 turbo, about 1.6 GB),
+  available from each recording's ••• menu.
+- Speed on Apple Silicon: a 30 s clip took 1.8 s with the quick model (faster-whisper on CPU: 13 s).
+  The first use downloads and compiles the model, about 2 minutes.
+- Output in the session folder: `transcript.json` (segments, words, confidence, edits),
+  `transcript.md`, `transcript.srt`, `transcript.txt`.
+- `~/ZoomScribe/vocabulary.txt` and `corrections.tsv` work as in zoomscribe.py, with one fix:
+  corrections now match the words even when Whisper was unsure of them.
+- Command line, same code as the app:
+
+      swift run -c release zscli transcribe ~/ZoomScribe/sessions/<id> [--careful] [--topic "Weekly sync"]
+
+## Known issues
+
+- SwiftPM looks for dependency resource bundles next to the `.app` folder, not inside it.
+  swift-transformers only reads its bundle as a fallback when a tokenizer has no config; Whisper
+  tokenizers have one, so it is not hit, but packaging (M5) should guard against it.
+
 ## Layout
 
-    Sources/ZoomScribeCore   sessions, session.json, WAV header repair (no audio, no UI)
+    Sources/ZoomScribeCore   sessions, WAV repair, transcript model, corrections, rendering, track merge
     Sources/AudioCapture     process tap, microphone, segment writer, CallRecorder, MeetingDetector
+    Sources/Transcription    WhisperKit engine, model downloads, SessionTranscriber
     Sources/ZoomScribe       SwiftUI menu bar app
+    Sources/zscli            command-line transcription
     Support/                 Info.plist and entitlements for the app bundle
     scripts/build-app.sh     assembles and signs build/ZoomScribe.app

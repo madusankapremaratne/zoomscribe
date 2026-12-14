@@ -1,8 +1,10 @@
 import SwiftUI
+import Transcription
 import ZoomScribeCore
 
 struct MenuView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var transcription: TranscriptionService
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -19,6 +21,14 @@ struct MenuView: View {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if transcription.current != nil {
+                Divider()
+                transcriptionPanel
+            }
+            if let error = transcription.lastError {
+                Text(error).font(.caption).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -122,6 +132,34 @@ struct MenuView: View {
         }
     }
 
+    private var transcriptionPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Transcribing \(transcription.current?.title ?? "")")
+                    .font(.callout).lineLimit(1)
+                Spacer()
+                Button("Cancel") { transcription.cancelCurrent() }
+                    .buttonStyle(.borderless).font(.caption)
+            }
+            switch transcription.activity {
+            case .downloading(let fraction):
+                ProgressView(value: fraction) {
+                    Text("Downloading \(transcription.current?.model.title ?? "model"), \(transcription.current?.model.approximateSize ?? "") (first time only)")
+                        .font(.caption)
+                }
+            case .loadingModel:
+                ProgressView { Text("Preparing the model. The first time takes a minute or two.").font(.caption) }
+            case .transcribing(let fraction, let detail):
+                ProgressView(value: fraction) { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            case nil:
+                ProgressView()
+            }
+            if transcription.queue.count > 0 {
+                Text("\(transcription.queue.count) more waiting").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var sessionsList: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Recent").font(.caption.bold()).foregroundStyle(.secondary)
@@ -129,26 +167,56 @@ struct MenuView: View {
                 Text("No recordings yet.").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(model.recentSessions) { session in
-                Button {
-                    model.reveal(session)
-                } label: {
-                    HStack {
-                        Text(session.metadata.title).lineLimit(1)
-                        Spacer()
-                        Text(stateText(session)).foregroundStyle(.secondary)
+                HStack {
+                    Button {
+                        model.hasTranscript(session) ? model.openTranscript(session) : model.reveal(session)
+                    } label: {
+                        HStack {
+                            Image(systemName: model.hasTranscript(session) ? "doc.text" : "waveform")
+                                .foregroundStyle(.secondary)
+                            Text(session.metadata.title).lineLimit(1)
+                            Spacer()
+                            Text(stateText(session)).foregroundStyle(.secondary)
+                        }
+                        .font(.callout)
+                        .contentShape(Rectangle())
                     }
-                    .font(.callout)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    sessionMenu(session)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
+    private func sessionMenu(_ session: Session) -> some View {
+        Menu {
+            let busy = transcription.isQueued(session.id) || session.id == model.currentSession?.id
+            Button("Transcribe") { model.transcribe(session, model: .quick) }.disabled(busy)
+            Button("Transcribe Carefully (large model)") { model.transcribe(session, model: .careful) }.disabled(busy)
+            Divider()
+            Button("Open Transcript") { model.openTranscript(session) }.disabled(!model.hasTranscript(session))
+            Button("Copy Transcript") { model.copyTranscript(session) }.disabled(!model.hasTranscript(session))
+            Button("Show in Finder") { model.reveal(session) }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
     private func stateText(_ session: Session) -> String {
+        if transcription.current?.sessionID == session.id {
+            if case .transcribing(let fraction, _) = transcription.activity {
+                return "transcribing \(Int(fraction * 100))%"
+            }
+            return "preparing"
+        }
+        if transcription.isQueued(session.id) { return "waiting" }
         switch session.metadata.state {
         case .recording: return session.id == model.currentSession?.id ? "recording" : "interrupted"
         case .interrupted: return "recovered, " + formatDuration(session.metadata.durationSeconds)
+        case .failed: return "failed"
         default: return formatDuration(session.metadata.durationSeconds)
         }
     }

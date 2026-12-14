@@ -3,6 +3,7 @@ import AudioCapture
 import AVFoundation
 import Foundation
 import SwiftUI
+import Transcription
 import ZoomScribeCore
 
 /// App state shared by the menu bar panel, notifications and the global shortcut.
@@ -23,6 +24,7 @@ final class AppModel: ObservableObject {
     @AppStorage("segmentSeconds") var segmentSeconds = 300
 
     let store: SessionStore
+    let transcription: TranscriptionService
     private var recorder: CallRecorder?
     private let detector = MeetingDetector()
     private let notifier = Notifier()
@@ -35,6 +37,8 @@ final class AppModel: ObservableObject {
 
     init(store: SessionStore = SessionStore()) {
         self.store = store
+        transcription = TranscriptionService(store: store)
+        store.paths.ensureDefaultFiles()
         let recovered = store.recoverInterrupted()
         if !recovered.isEmpty {
             message = "Recovered \(recovered.count) recording\(recovered.count == 1 ? "" : "s") interrupted by a crash or quit."
@@ -55,6 +59,18 @@ final class AppModel: ObservableObject {
             }
         }
         notifier.setUp()
+
+        transcription.onFinished = { [weak self] sessionID in
+            guard let self else { return }
+            self.reloadSessions()
+            if let session = self.store.all().first(where: { $0.id == sessionID }) {
+                if session.metadata.state == .transcribed {
+                    self.notifier.post(title: "Transcript ready", body: session.metadata.title)
+                } else if let error = session.metadata.error {
+                    self.message = error
+                }
+            }
+        }
 
         hotKey = HotKey { [weak self] in
             MainActor.assumeIsolated { self?.toggleFromShortcut() }
@@ -128,6 +144,7 @@ final class AppModel: ObservableObject {
         currentSession = nil
         phase = .idle
         message = "Saved \(formatDuration(summary.wallSeconds)) to \(session.id)."
+        if transcription.autoTranscribe { transcription.enqueue(session) }
         if summary.othersSeconds - summary.paddedSeconds < 1 {
             message! += " No meeting audio was captured. Check that ZoomScribe is allowed under "
                 + "System Settings, Privacy & Security, Screen & System Audio Recording."
@@ -170,6 +187,27 @@ final class AppModel: ObservableObject {
 
     func reveal(_ session: Session) {
         NSWorkspace.shared.activateFileViewerSelecting([session.folder])
+    }
+
+    func transcribe(_ session: Session, model: WhisperModel? = nil) {
+        transcription.enqueue(session, model: model)
+        reloadSessions()
+    }
+
+    func hasTranscript(_ session: Session) -> Bool {
+        FileManager.default.fileExists(atPath: session.transcriptMarkdown.path)
+    }
+
+    func openTranscript(_ session: Session) {
+        NSWorkspace.shared.open(session.transcriptMarkdown)
+    }
+
+    func copyTranscript(_ session: Session) {
+        guard let text = (try? String(contentsOf: session.transcriptText, encoding: .utf8))
+            ?? (try? String(contentsOf: session.transcriptMarkdown, encoding: .utf8)) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        message = "Transcript copied."
     }
 
     func openSessionsFolder() {
