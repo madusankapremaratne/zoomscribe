@@ -2,6 +2,7 @@ import AppKit
 import AudioCapture
 import AVFoundation
 import Foundation
+import ServiceManagement
 import SwiftUI
 import Transcription
 import ZoomScribeCore
@@ -27,6 +28,10 @@ final class AppModel: ObservableObject {
     @AppStorage("recordMicrophone") var recordMicrophone = true
     @AppStorage("skipConsentPrompt") var skipConsentPrompt = false
     @AppStorage("segmentSeconds") var segmentSeconds = 300
+    @AppStorage("notifyOnMeeting") var notifyOnMeeting = true
+    @AppStorage("keepAudioDays") var keepAudioDays = 0 { didSet { applyRetention() } }
+    @AppStorage("hasCompletedOnboarding") var hasCompletedOnboarding = false
+    @Published var openAtLoginRequested = false
 
     let store: SessionStore
     let transcription: TranscriptionService
@@ -40,7 +45,13 @@ final class AppModel: ObservableObject {
         It stays on my computer. Let me know if you'd rather I didn't.
         """
 
-    init(store: SessionStore = SessionStore()) {
+    /// Set in Settings; read at launch. Empty means ~/ZoomScribe or $ZOOMSCRIBE_HOME.
+    static var storageFolderOverride: URL? {
+        UserDefaults.standard.string(forKey: "storageFolder").flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    }
+
+    init(store: SessionStore? = nil) {
+        let store = store ?? SessionStore(paths: ZoomScribePaths(home: Self.storageFolderOverride))
         self.store = store
         transcription = TranscriptionService(store: store)
         store.paths.ensureDefaultFiles()
@@ -49,6 +60,7 @@ final class AppModel: ObservableObject {
             message = "Recovered \(recovered.count) recording\(recovered.count == 1 ? "" : "s") interrupted by a crash or quit."
         }
         reloadSessions()
+        applyRetention()
 
         detector.onChange = { [weak self] active in
             MainActor.assumeIsolated { self?.meetingChanged(active) }
@@ -186,7 +198,7 @@ final class AppModel: ObservableObject {
 
     private func meetingChanged(_ active: Bool) {
         meetingInProgress = active
-        if active, phase == .idle {
+        if active, phase == .idle, notifyOnMeeting {
             notifier.postMeetingStarted()
         } else if !active, isRecording {
             notifier.postMeetingEnded()
@@ -224,6 +236,36 @@ final class AppModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         message = "Transcript copied."
+    }
+
+    // MARK: - Settings
+
+    func applyRetention() {
+        let cleaned = store.deleteAudio(olderThan: keepAudioDays)
+        if !cleaned.isEmpty { reloadSessions() }
+    }
+
+    func correctionsChanged() {
+        transcriptsVersion += 1
+    }
+
+    /// Switches the recordings folder. The app relaunches to pick it up.
+    func changeStorageFolder(to url: URL) {
+        UserDefaults.standard.set(url.path, forKey: "storageFolder")
+        guard !isRecording else {
+            message = "The new folder is used after the current recording, when ZoomScribe restarts."
+            return
+        }
+        let relaunch = Process()
+        relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
+        relaunch.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? relaunch.run()
+        NSApp.terminate(nil)
+    }
+
+    func completeOnboarding() {
+        hasCompletedOnboarding = true
+        if openAtLoginRequested { try? SMAppService.mainApp.register() }
     }
 
     func openSessionsFolder() {

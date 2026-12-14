@@ -114,3 +114,33 @@ final class WavPeakTests: XCTestCase {
         XCTAssertEqual(try WavFile.peak(of: url), 0.5, accuracy: 0.0001)
     }
 }
+
+final class RetentionTests: XCTestCase {
+    func testDeletesOnlyOldTranscribedAudio() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let store = SessionStore(paths: ZoomScribePaths(home: home))
+        let now = Date()
+        func make(daysAgo: Double, state: SessionState) throws -> Session {
+            var s = try store.create(at: now.addingTimeInterval(-daysAgo * 86_400))
+            try Data(count: 100).write(to: s.folder.appendingPathComponent("seg_000.wav"))
+            try Data(count: 100).write(to: s.folder.appendingPathComponent("mic/seg_000.wav"))
+            try "t".write(to: s.transcriptMarkdown, atomically: true, encoding: .utf8)
+            s.metadata.state = state
+            try store.save(s)
+            return s
+        }
+        let old = try make(daysAgo: 40, state: .transcribed)
+        let oldUntranscribed = try make(daysAgo: 41, state: .recorded)
+        let recent = try make(daysAgo: 5, state: .transcribed)
+
+        XCTAssertEqual(store.deleteAudio(olderThan: 30, now: now).map(\.id), [old.id])
+        XCTAssertTrue(store.load(folder: old.folder)!.segmentFiles(.others).isEmpty)
+        XCTAssertTrue(store.load(folder: old.folder)!.segmentFiles(.me).isEmpty)
+        XCTAssertEqual(store.load(folder: old.folder)?.metadata.audioDeleted, true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.transcriptMarkdown.path))
+        XCTAssertEqual(store.load(folder: oldUntranscribed.folder)!.segmentFiles(.others).count, 1)
+        XCTAssertEqual(store.load(folder: recent.folder)!.segmentFiles(.others).count, 1)
+        XCTAssertEqual(store.deleteAudio(olderThan: 0, now: now).count, 0)
+    }
+}

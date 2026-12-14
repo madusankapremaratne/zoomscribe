@@ -73,6 +73,21 @@ app's signature. Sign with `SIGN_IDENTITY="Developer ID Application: ..."` to av
   every future transcript.
 - **Transcribe → Transcribe Carefully** re-runs a recording with the large model.
 
+## Settings and onboarding (M4)
+
+- First launch opens a short walkthrough: what the app does and the consent reminder, permissions,
+  speech model download, and how to start recording.
+- **Permissions** (onboarding and Settings): **Check** plays a short sound and taps ZoomScribe's own
+  output, which makes macOS ask for System Audio Recording and shows whether it works, without
+  needing a Zoom call. Microphone has a live level test.
+- **Settings** (menu, Settings…):
+  - General: record microphone, consent reminder, call notifications, file split length,
+    recordings folder (the app relaunches to use it), keep audio forever / 90 / 30 / 7 days
+    (only for transcribed recordings; transcripts are kept), open at login, shortcut.
+  - Transcription: transcribe automatically, model, language (non-English switches to the careful
+    model, since the quick one is English-only), usual topic, download or delete models.
+  - Vocabulary and Corrections: table editors for `vocabulary.txt` and `corrections.tsv`.
+
 ## Known issues
 
 - SwiftPM looks for dependency resource bundles next to the `.app` folder, not inside it.
