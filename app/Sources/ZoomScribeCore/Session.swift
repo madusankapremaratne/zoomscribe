@@ -64,6 +64,8 @@ public struct SessionMetadata: Codable, Hashable, Sendable {
     public var source: String
     public var model: String?
     public var error: String?
+    /// Set when the audio was removed by the retention setting; transcripts are kept.
+    public var audioDeleted: Bool?
 
     public init(id: String, title: String, createdAt: Date, state: SessionState, tracks: [Track],
                 durationSeconds: Double = 0, source: String = "us.zoom") {
@@ -184,6 +186,30 @@ public final class SessionStore: @unchecked Sendable {
         return folders.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
             .compactMap(load(folder:))
             .sorted { $0.metadata.createdAt > $1.metadata.createdAt }
+    }
+
+    /// Deletes the WAV files of transcribed sessions older than `days`, keeping transcripts
+    /// and metadata. Sessions that were never transcribed keep their audio.
+    @discardableResult
+    public func deleteAudio(olderThan days: Int, now: Date = Date()) -> [Session] {
+        guard days > 0 else { return [] }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        var cleaned: [Session] = []
+        for var session in all() where session.metadata.state == .transcribed
+            && session.metadata.createdAt < cutoff && session.metadata.audioDeleted != true {
+            for track in session.metadata.tracks {
+                for file in session.segmentFiles(track) { try? fileManager.removeItem(at: file) }
+            }
+            session.metadata.audioDeleted = true
+            try? save(session)
+            cleaned.append(session)
+        }
+        return cleaned
+    }
+
+    /// Deletes a whole session folder (audio, transcripts, metadata).
+    public func delete(_ session: Session) throws {
+        try fileManager.trashItem(at: session.folder, resultingItemURL: nil)
     }
 
     /// Sessions left in `recording` state by a crash or force quit: repair their WAV

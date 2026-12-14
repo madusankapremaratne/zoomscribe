@@ -231,7 +231,8 @@ struct MenuView: View {
     private var footer: some View {
         HStack {
             Button("Open ZoomScribe") { openLibrary() }
-            Button("Folder") { model.openSessionsFolder() }
+            SettingsLink { Text("Settings…") }
+                .simultaneousGesture(TapGesture().onEnded { NSApp.activate(ignoringOtherApps: true) })
             Spacer()
             Button("Quit") {
                 if model.isRecording { model.stop() }

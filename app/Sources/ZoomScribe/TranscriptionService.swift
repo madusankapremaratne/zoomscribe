@@ -48,7 +48,9 @@ final class TranscriptionService: ObservableObject {
 
     func enqueue(_ session: Session, model: WhisperModel? = nil) {
         guard !isQueued(session.id) else { return }
-        queue.append(Job(sessionID: session.id, title: session.metadata.title, model: model ?? defaultModel))
+        var chosen = model ?? defaultModel
+        if language != "en" && chosen.isEnglishOnly { chosen = .careful }   // .en models only know English
+        queue.append(Job(sessionID: session.id, title: session.metadata.title, model: chosen))
         startWorker()
     }
 
