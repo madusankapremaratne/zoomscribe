@@ -1,0 +1,7 @@
+# One term per line. Names and jargon Whisper tends to mishear.
+# Copy to vocabulary.local.txt for private terms (ignored by git).
+Zoom
+Whisper
+Kubernetes
+PostgreSQL
+OAuth
