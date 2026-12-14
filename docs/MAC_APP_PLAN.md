@@ -1,5 +1,10 @@
 # ZoomScribe for Mac: app plan
 
+**Status (2026-12-14):** M0 to M5 are implemented on stacked branches (`m0-capture-spike` through
+`m5-packaging`). Verified: capture with a browser as the source, WhisperKit transcription of a real
+recording, unit tests. Not yet verified: a real Zoom call (M0 checklist), the UI on screen, and a
+notarized release (needs a Developer ID). See `app/README.md` and `app/RELEASING.md`.
+
 ## 1. What exists today
 
 A single-file Python CLI (`zoomscribe.py`, ~285 lines) plus `setup.sh`:

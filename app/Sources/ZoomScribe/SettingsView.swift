@@ -61,6 +61,18 @@ struct GeneralSettings: View {
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
                 LabeledContent("Start or stop recording") { Text(HotKey.displayString) }
             }
+            if model.updater.isConfigured {
+                Section("Updates") {
+                    Toggle("Check for updates automatically", isOn: Binding(
+                        get: { model.updater.automaticallyChecks }, set: { model.updater.automaticallyChecks = $0 }))
+                    Button("Check Now") { model.updater.checkForUpdates() }
+                }
+            }
+            Section {
+                LabeledContent("Version") {
+                    Text("\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"))")
+                }
+            }
         }
         .formStyle(.grouped)
     }
