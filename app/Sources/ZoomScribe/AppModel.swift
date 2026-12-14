@@ -1,0 +1,185 @@
+import AppKit
+import AudioCapture
+import AVFoundation
+import Foundation
+import SwiftUI
+import ZoomScribeCore
+
+/// App state shared by the menu bar panel, notifications and the global shortcut.
+@MainActor
+final class AppModel: ObservableObject {
+    enum Phase: Equatable { case idle, starting, recording }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var status = RecorderStatus()
+    @Published private(set) var meetingInProgress = false
+    @Published private(set) var recentSessions: [Session] = []
+    @Published private(set) var currentSession: Session?
+    @Published var message: String?
+    @Published var showConsentPrompt = false
+
+    @AppStorage("recordMicrophone") var recordMicrophone = true
+    @AppStorage("skipConsentPrompt") var skipConsentPrompt = false
+    @AppStorage("segmentSeconds") var segmentSeconds = 300
+
+    let store: SessionStore
+    private var recorder: CallRecorder?
+    private let detector = MeetingDetector()
+    private let notifier = Notifier()
+    private var hotKey: HotKey?
+
+    static let consentMessage = """
+        Heads up: I'm recording the audio of this call so I can make a transcript for my notes. \
+        It stays on my computer. Let me know if you'd rather I didn't.
+        """
+
+    init(store: SessionStore = SessionStore()) {
+        self.store = store
+        let recovered = store.recoverInterrupted()
+        if !recovered.isEmpty {
+            message = "Recovered \(recovered.count) recording\(recovered.count == 1 ? "" : "s") interrupted by a crash or quit."
+        }
+        reloadSessions()
+
+        detector.onChange = { [weak self] active in
+            MainActor.assumeIsolated { self?.meetingChanged(active) }
+        }
+        detector.start()
+
+        notifier.onAction = { [weak self] action in
+            MainActor.assumeIsolated {
+                switch action {
+                case .record: self?.start()
+                case .stop: self?.stop()
+                }
+            }
+        }
+        notifier.setUp()
+
+        hotKey = HotKey { [weak self] in
+            MainActor.assumeIsolated { self?.toggleFromShortcut() }
+        }
+    }
+
+    var isRecording: Bool { phase == .recording }
+
+    func reloadSessions() {
+        recentSessions = Array(store.all().prefix(6))
+    }
+
+    // MARK: - Recording
+
+    /// Start button in the panel: show the consent reminder first unless turned off.
+    func requestStart() {
+        if skipConsentPrompt { start() } else { showConsentPrompt = true }
+    }
+
+    func start() {
+        guard phase == .idle else { return }
+        showConsentPrompt = false
+        phase = .starting
+        Task { await startRecording() }
+    }
+
+    private func startRecording() async {
+        var withMic = recordMicrophone
+        if withMic {
+            switch MicCapture.permission {
+            case .authorized: break
+            case .notDetermined: withMic = await MicCapture.requestPermission()
+            default: withMic = false
+            }
+            if !withMic {
+                message = "Microphone access is off, so only the other participants are recorded. "
+                    + "Turn it on in System Settings, Privacy & Security, Microphone."
+            }
+        }
+        do {
+            let session = try store.create(tracks: withMic ? [.others, .me] : [.others])
+            let recorder = try CallRecorder(session: session, recordMicrophone: withMic,
+                                            segmentSeconds: max(30, segmentSeconds))
+            recorder.onStatus = { [weak self] status in
+                MainActor.assumeIsolated { self?.status = status }
+            }
+            recorder.onEvent = { [weak self] event in
+                MainActor.assumeIsolated { self?.message = event }
+            }
+            recorder.start()
+            self.recorder = recorder
+            currentSession = session
+            status = RecorderStatus()
+            phase = .recording
+            reloadSessions()
+        } catch {
+            phase = .idle
+            message = "Could not start recording: \(error.localizedDescription)"
+        }
+    }
+
+    func stop() {
+        guard phase == .recording, let recorder, var session = currentSession else { return }
+        let summary = recorder.stop()
+        self.recorder = nil
+        session.metadata.state = .recorded
+        session.metadata.endedAt = Date()
+        session.metadata.durationSeconds = summary.wallSeconds
+        if !summary.errors.isEmpty { session.metadata.error = summary.errors.joined(separator: "\n") }
+        try? store.save(session)
+        currentSession = nil
+        phase = .idle
+        message = "Saved \(formatDuration(summary.wallSeconds)) to \(session.id)."
+        if summary.othersSeconds - summary.paddedSeconds < 1 {
+            message! += " No meeting audio was captured. Check that ZoomScribe is allowed under "
+                + "System Settings, Privacy & Security, Screen & System Audio Recording."
+        }
+        reloadSessions()
+    }
+
+    func toggle() {
+        isRecording ? stop() : requestStart()
+    }
+
+    private func toggleFromShortcut() {
+        if isRecording {
+            stop()
+            notifier.post(title: "Recording stopped", body: message ?? "")
+        } else {
+            start()
+            notifier.post(title: "Recording started", body: "Tell everyone on the call that you are recording.")
+        }
+    }
+
+    // MARK: - Meeting detection
+
+    private func meetingChanged(_ active: Bool) {
+        meetingInProgress = active
+        if active, phase == .idle {
+            notifier.postMeetingStarted()
+        } else if !active, isRecording {
+            notifier.postMeetingEnded()
+        }
+    }
+
+    // MARK: - Helpers
+
+    func copyConsentMessage() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Self.consentMessage, forType: .string)
+        message = "Consent message copied. Paste it into the Zoom chat."
+    }
+
+    func reveal(_ session: Session) {
+        NSWorkspace.shared.activateFileViewerSelecting([session.folder])
+    }
+
+    func openSessionsFolder() {
+        try? FileManager.default.createDirectory(at: store.paths.sessions, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(store.paths.sessions)
+    }
+}
+
+func formatDuration(_ seconds: Double) -> String {
+    let s = Int(seconds.rounded())
+    return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        : String(format: "%d:%02d", s / 60, s % 60)
+}
